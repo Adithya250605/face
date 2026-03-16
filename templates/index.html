@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Face Recognition Attendance</title>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+    <div class="app-container">
+        
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <i class="fa-solid fa-face-viewfinder"></i>
+                    <h2>Aura Vision</h2>
+                </div>
+                <p class="subtitle">Smart Attendance</p>
+            </div>
+
+            <nav class="sidebar-nav">
+                <a href="#" class="nav-item active" onclick="switchTab('dashboard', this)">
+                    <i class="fa-solid fa-border-all"></i>
+                    <span>Live Monitoring</span>
+                </a>
+                <a href="#" class="nav-item" onclick="switchTab('registration', this)">
+                    <i class="fa-solid fa-user-plus"></i>
+                    <span>Register Student</span>
+                </a>
+                <a href="#" class="nav-item" onclick="switchTab('reports', this)">
+                    <i class="fa-solid fa-file-csv"></i>
+                    <span>Attendance Reports</span>
+                </a>
+                <a href="#" class="nav-item" onclick="switchTab('settings', this)">
+                    <i class="fa-solid fa-gear"></i>
+                    <span>System Settings</span>
+                </a>
+                <div class="divider"></div>
+                <a href="#" class="nav-item" onclick="reloadFaces()">
+                    <i class="fa-solid fa-rotate"></i>
+                    <span>Force Reload AI</span>
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="status-indicator">
+                    <div class="status-dot"></div>
+                    <span>System Online</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            
+            <header class="top-nav">
+                <div class="page-title">
+                    <h1 id="header-title">Live Monitoring</h1>
+                    <p id="current-date">Fetching date...</p>
+                </div>
+                
+                <div class="user-profile">
+                    <div class="avatar">
+                        <i class="fa-solid fa-user-shield"></i>
+                    </div>
+                    <span>Admin</span>
+                </div>
+            </header>
+
+            <!-- TAB 1: Dashboard Grid -->
+            <div id="tab-dashboard" class="dashboard-grid tab-content active-tab">
+                
+                <!-- Left Column -->
+                <div class="left-column">
+                    <!-- Camera Feed Section -->
+                    <div class="card camera-card" style="margin-bottom: 24px;">
+                        <div class="card-header">
+                            <h3><i class="fa-solid fa-camera"></i> Live Camera Feed</h3>
+                            <span class="badge live-badge">LIVE REC</span>
+                        </div>
+                        <div class="camera-container">
+                            <img id="video-feed" src="{{ url_for('video_feed') }}" alt="Live Camera Feed">
+                            <div class="scanner-overlay"><div class="scan-line"></div></div>
+                        </div>
+                    </div>
+
+                    <!-- Attendance Chart Section -->
+                    <div class="card">
+                        <div class="card-header h-space-between">
+                            <h3><i class="fa-solid fa-chart-line"></i> Attendance Analytics</h3>
+                        </div>
+                        <div class="card-body" style="padding: 16px;">
+                            <canvas id="attendanceChart" height="200"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Attendance Records Section -->
+                <div class="card records-card">
+                    <div class="card-header h-space-between">
+                        <h3><i class="fa-solid fa-clipboard-user"></i> Today's Live Log</h3>
+                        <span class="badge count-badge" id="total-count">0 Present</span>
+                    </div>
+                    
+                    <div class="table-container">
+                        <table class="styled-table">
+                            <thead>
+                                <tr>
+                                    <th>Status</th>
+                                    <th>Student Name</th>
+                                    <th>Mask Status</th>
+                                    <th>Time Logged</th>
+                                </tr>
+                            </thead>
+                            <tbody id="attendance-body">
+                                <tr class="placeholder-row">
+                                    <td colspan="4">Waiting for detection...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: Registration -->
+            <div id="tab-registration" class="tab-content" style="display: none; padding: 0 40px 40px 40px;">
+                <div class="card full-width-card">
+                    <div class="card-header">
+                        <h3><i class="fa-solid fa-user-plus"></i> Enroll New Student</h3>
+                    </div>
+                    <div class="card-body form-body">
+                        <p class="text-muted" style="margin-bottom: 24px;">Upload a clear, forward-facing photo to register a student into the facial recognition database.</p>
+                        
+                        <form id="registration-form" onsubmit="submitRegistration(event)">
+                            <div class="form-group">
+                                <label for="student-name">Full Name</label>
+                                <input type="text" id="student-name" name="name" class="form-input" placeholder="e.g. John Doe" required>
+                            </div>
+                            
+                            <div class="form-group">
+                                <label>Reference Photo</label>
+                                <div class="file-upload-wrapper" id="drop-zone">
+                                    <input type="file" id="student-image" name="image" accept=".jpg, .jpeg, .png" class="file-input" required onchange="previewFile()">
+                                    <div class="upload-content" id="upload-content">
+                                        <i class="fa-solid fa-cloud-arrow-up cloud-icon"></i>
+                                        <h4>Drag & Drop or click to upload</h4>
+                                        <p>Supports JPG, JPEG, PNG</p>
+                                    </div>
+                                    <img id="image-preview" class="hidden-preview" src="" alt="Preview">
+                                </div>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary" id="reg-submit-btn">
+                                <i class="fa-solid fa-floppy-disk"></i> Register Student
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: Reports -->
+            <div id="tab-reports" class="tab-content" style="display: none; padding: 0 40px 40px 40px;">
+                <div class="card full-width-card">
+                    <div class="card-header h-space-between">
+                        <h3><i class="fa-solid fa-file-csv"></i> Historical Attendance Logs</h3>
+                        <button class="btn btn-secondary btn-sm" onclick="fetchReports()">
+                            <i class="fa-solid fa-rotate"></i> Refresh
+                        </button>
+                    </div>
+                    <div class="table-container" style="max-height: calc(100vh - 200px);">
+                        <table class="styled-table">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Filename</th>
+                                    <th>File Size</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="reports-body">
+                                <tr>
+                                    <td colspan="4" style="text-align: center; padding: 40px;">Loading reports...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 4: Settings -->
+            <div id="tab-settings" class="tab-content" style="display: none; padding: 0 40px 40px 40px;">
+                <div class="card full-width-card">
+                    <div class="card-header">
+                        <h3><i class="fa-solid fa-gear"></i> System Settings</h3>
+                    </div>
+                    <div class="card-body form-body">
+                        <p class="text-muted" style="margin-bottom: 24px;">Configure Cloud DB, Telegram Notifications, and Camera endpoints.</p>
+                        
+                        <form id="settings-form" onsubmit="saveSettings(event)">
+                            <div class="form-group">
+                                <label for="camera_source">Camera Source</label>
+                                <input type="text" id="camera_source" name="camera_source" class="form-input" placeholder="e.g. 0 for Desktop Cam, or http://ip:port/video">
+                                <small class="text-muted">Use 0 for default webcam, 1 for external, or an IP stream URL.</small>
+                            </div>
+                            
+                            <hr style="border:0; border-top:1px solid var(--border-color); margin: 30px 0;">
+                            
+                            <div class="form-group">
+                                <label for="telegram_bot_token">Telegram Bot Token (Optional)</label>
+                                <input type="password" id="telegram_bot_token" name="telegram_bot_token" class="form-input" placeholder="e.g. 123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11">
+                            </div>
+                            
+                            <div class="form-group">
+                                <label for="telegram_chat_id">Telegram Chat ID (Optional)</label>
+                                <input type="text" id="telegram_chat_id" name="telegram_chat_id" class="form-input" placeholder="e.g. -10012345678">
+                            </div>
+
+                            <hr style="border:0; border-top:1px solid var(--border-color); margin: 30px 0;">
+
+                            <div class="form-group">
+                                <label for="mongo_uri">MongoDB Connection String (Optional)</label>
+                                <input type="password" id="mongo_uri" name="mongo_uri" class="form-input" placeholder="mongodb+srv://user:pass@cluster.mongodb.net/">
+                                <small class="text-muted">If provided, attendance will bypass local JSON and save directly to cloud.</small>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary" id="settings-submit-btn">
+                                <i class="fa-solid fa-save"></i> Save Settings
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="toast hidden">
+        <i class="fa-solid fa-circle-check"></i>
+        <div class="toast-content">
+            <h4 id="toast-title">Success</h4>
+            <p id="toast-msg">Action completed successfully.</p>
+        </div>
+    </div>
+
+    <script>
+        // Set Current Date
+        const dateOptions = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+        document.getElementById('current-date').innerText = new Date().toLocaleDateString('en-US', dateOptions);
+
+        let previousAttendanceCount = 0;
+        let attendanceInterval;
+        let chartInterval;
+        let attendanceChartInstance = null;
+
+        // --- Tab Switching Logic ---
+        function switchTab(tabId, element) {
+            // Update active nav
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            element.classList.add('active');
+
+            // Hide all tabs
+            document.querySelectorAll('.tab-content').forEach(el => el.style.display = 'none');
+            
+            // Show target
+            document.getElementById(`tab-${tabId}`).style.display = tabId === 'dashboard' ? 'grid' : 'block';
+
+            // Update Header Name
+            const headers = {
+                'dashboard': 'Live Monitoring',
+                'registration': 'Student Registration',
+                'reports': 'Attendance Reports',
+                'settings': 'System Configuration'
+            };
+            document.getElementById('header-title').innerText = headers[tabId];
+
+            // Handle Pollers and tab specific logic
+            clearInterval(attendanceInterval);
+            clearInterval(chartInterval);
+            
+            if (tabId === 'dashboard') {
+                attendanceInterval = setInterval(fetchAttendance, 2000);
+                chartInterval = setInterval(updateChart, 5000);
+                fetchAttendance();
+                updateChart();
+            } else if (tabId === 'reports') {
+                fetchReports();
+            } else if (tabId === 'settings') {
+                loadSettings();
+            }
+        }
+
+        // --- Dashboard / Live Attendance ---
+        async function fetchAttendance() {
+            try {
+                const response = await fetch('/api/attendance');
+                const records = await response.json();
+                
+                const tbody = document.getElementById('attendance-body');
+                const countBadge = document.getElementById('total-count');
+                
+                countBadge.innerText = `${records.length} Present`;
+
+                if (records.length > previousAttendanceCount && previousAttendanceCount > 0) {
+                    const newestRecord = records[0];
+                    showToast(`New Attendance`, `${newestRecord.Name} arrived at ${newestRecord.Time}`);
+                }
+                previousAttendanceCount = records.length;
+
+                if (records.length === 0) {
+                    tbody.innerHTML = `<tr class="placeholder-row"><td colspan="4">No one detected today yet.</td></tr>`;
+                    return;
+                }
+
+                let html = '';
+                records.forEach(record => {
+                    const maskBadge = record.Mask === 'Mask On' 
+                        ? '<span class="badge" style="background: rgba(16,185,129,0.1); color: #10b981;">Mask On</span>' 
+                        : '<span class="badge" style="background: rgba(239,68,68,0.1); color: #ef4444;">No Mask</span>';
+
+                    html += `
+                        <tr class="fade-in">
+                            <td><div class="status-icon"><i class="fa-solid fa-check"></i></div></td>
+                            <td class="fw-600">${record.Name}</td>
+                            <td>${maskBadge}</td>
+                            <td class="time-col"><i class="fa-regular fa-clock"></i> ${record.Time}</td>
+                        </tr>
+                    `;
+                });
+                tbody.innerHTML = html;
+            } catch (error) {
+                console.error("Error fetching attendance:", error);
+            }
+        }
+
+        // --- Chart.js Logic ---
+        async function updateChart() {
+            try {
+                const response = await fetch('/api/chart_data');
+                const data = await response.json();
+                
+                const ctx = document.getElementById('attendanceChart').getContext('2d');
+                
+                if (attendanceChartInstance) {
+                    attendanceChartInstance.data.labels = data.labels;
+                    attendanceChartInstance.data.datasets[0].data = data.mask_on;
+                    attendanceChartInstance.data.datasets[1].data = data.mask_off;
+                    attendanceChartInstance.update();
+                } else {
+                    attendanceChartInstance = new Chart(ctx, {
+                        type: 'bar',
+                        data: {
+                            labels: data.labels,
+                            datasets: [
+                                {
+                                    label: 'Mask On',
+                                    data: data.mask_on,
+                                    backgroundColor: 'rgba(16, 185, 129, 0.7)',
+                                    borderRadius: 4
+                                },
+                                {
+                                    label: 'No Mask',
+                                    data: data.mask_off,
+                                    backgroundColor: 'rgba(239, 68, 68, 0.7)',
+                                    borderRadius: 4
+                                }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            scales: {
+                                y: { beginAtZero: true, stacked: true },
+                                x: { stacked: true }
+                            },
+                            plugins: {
+                                legend: { position: 'bottom' }
+                            }
+                        }
+                    });
+                }
+            } catch (e) {
+                console.error("Graph error:", e);
+            }
+        }
+
+        // Start initial pollers
+        attendanceInterval = setInterval(fetchAttendance, 2000);
+        chartInterval = setInterval(updateChart, 5000);
+        fetchAttendance();
+        setTimeout(updateChart, 500); // slight delay for canvas render
+
+
+        // --- Registration Feature ---
+        function previewFile() {
+            const preview = document.getElementById('image-preview');
+            const file = document.getElementById('student-image').files[0];
+            const content = document.getElementById('upload-content');
+
+            if (file) {
+                const reader = new FileReader();
+                reader.addEventListener("load", function () {
+                    preview.src = reader.result;
+                    preview.classList.remove('hidden-preview');
+                    preview.style.display = 'block';
+                    content.style.display = 'none';
+                }, false);
+                reader.readAsDataURL(file);
+            }
+        }
+
+        async function submitRegistration(e) {
+            e.preventDefault();
+            const btn = document.getElementById('reg-submit-btn');
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
+            btn.disabled = true;
+
+            const form = document.getElementById('registration-form');
+            const formData = new FormData(form);
+
+            try {
+                const response = await fetch('/api/register', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showToast("Registration Success", data.message);
+                    form.reset();
+                    document.getElementById('image-preview').style.display = 'none';
+                    document.getElementById('upload-content').style.display = 'flex';
+                } else {
+                    showToast("Error", data.message, true);
+                }
+            } catch (err) {
+                showToast("Error", "Failed to connect to server.", true);
+            }
+
+            btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Register Student';
+            btn.disabled = false;
+        }
+
+        // --- Settings Feature ---
+        async function loadSettings() {
+            try {
+                const response = await fetch('/api/settings');
+                const settings = await response.json();
+                document.getElementById('camera_source').value = settings.camera_source || 0;
+                document.getElementById('telegram_bot_token').value = settings.telegram_bot_token || "";
+                document.getElementById('telegram_chat_id').value = settings.telegram_chat_id || "";
+                document.getElementById('mongo_uri').value = settings.mongo_uri || "";
+            } catch(e) { }
+        }
+
+        async function saveSettings(e) {
+            e.preventDefault();
+            const btn = document.getElementById('settings-submit-btn');
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+            btn.disabled = true;
+
+            const payload = {
+                camera_source: document.getElementById('camera_source').value,
+                telegram_bot_token: document.getElementById('telegram_bot_token').value,
+                telegram_chat_id: document.getElementById('telegram_chat_id').value,
+                mongo_uri: document.getElementById('mongo_uri').value
+            };
+
+            try {
+                const response = await fetch('/api/settings', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json();
+                if (response.ok) {
+                    showToast("Saved", data.message);
+                }
+            } catch(e) { showToast("Error", "Could not save.", true); }
+
+            btn.innerHTML = '<i class="fa-solid fa-save"></i> Save Settings';
+            btn.disabled = false;
+        }
+
+        // --- Reports Feature ---
+        async function fetchReports() {
+            try {
+                const response = await fetch('/api/reports');
+                const records = await response.json();
+                const tbody = document.getElementById('reports-body');
+
+                if (records.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center">No reports found.</td></tr>`;
+                    return;
+                }
+
+                let html = '';
+                records.forEach(r => {
+                    html += `
+                        <tr>
+                            <td class="fw-600">${r.date}</td>
+                            <td>${r.filename}</td>
+                            <td class="text-muted">${r.size_kb} KB</td>
+                            <td>
+                                <a href="/api/download/${r.filename}" class="btn btn-sm btn-primary">
+                                    <i class="fa-solid fa-download"></i> Download CSV
+                                </a>
+                            </td>
+                        </tr>
+                    `;
+                });
+                tbody.innerHTML = html;
+            } catch(e) {
+                showToast("Error", "Could not fetch reports", true);
+            }
+        }
+
+        // --- Utilities ---
+        async function reloadFaces() {
+            showToast("Reloading Database", "Parsing images folder...");
+            try {
+                const response = await fetch('/api/reload_faces');
+                const data = await response.json();
+                if(data.status === 'success') {
+                    showToast("System Ready", `Successfully loaded ${data.count} faces.`);
+                }
+            } catch (error) {
+                showToast("Error", "Failed to reload faces.", true);
+            }
+        }
+
+        function showToast(title, message, isError = false) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-title').innerText = title;
+            document.getElementById('toast-msg').innerText = message;
+            
+            if(isError) {
+                toast.style.borderLeftColor = 'var(--danger-color)';
+                toast.querySelector('i').className = 'fa-solid fa-circle-exclamation';
+                toast.querySelector('i').style.color = 'var(--danger-color)';
+            } else {
+                toast.style.borderLeftColor = 'var(--success-color)';
+                toast.querySelector('i').className = 'fa-solid fa-circle-check';
+                toast.querySelector('i').style.color = 'var(--success-color)';
+            }
+
+            toast.classList.remove('hidden');
+            toast.classList.add('show');
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.classList.add('hidden'), 300);
+            }, 4000);
+        }
+    </script>
+</body>
+</html>
